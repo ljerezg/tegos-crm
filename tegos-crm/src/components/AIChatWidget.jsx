@@ -8,7 +8,9 @@ export default function AIChatWidget() {
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [listening, setListening] = useState(false)
   const bottomRef = useRef(null)
+  const recognitionRef = useRef(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -35,6 +37,30 @@ export default function AIChatWidget() {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
   }
 
+  function toggleMic() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SR) { alert('Tu navegador no soporta reconocimiento de voz.'); return }
+    if (listening) { recognitionRef.current?.stop(); setListening(false); return }
+    const rec = new SR()
+    rec.lang = 'es-ES'
+    rec.continuous = false
+    rec.interimResults = false
+    rec.onresult = (e) => {
+      const transcript = e.results[0][0].transcript
+      setInput(prev => prev ? prev + ' ' + transcript : transcript)
+    }
+    rec.onerror = () => setListening(false)
+    rec.onend = () => setListening(false)
+    rec.start()
+    recognitionRef.current = rec
+    setListening(true)
+  }
+
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 480
+  const chatWidth = isMobile ? Math.min(340, window.innerWidth - 24) : 360
+  const chatRight = isMobile ? 12 : 24
+  const chatLeft = isMobile ? 12 : 'auto'
+
   return (
     <>
       <button
@@ -57,19 +83,23 @@ export default function AIChatWidget() {
 
       {open && (
         <div style={{
-          position: 'fixed', bottom: 86, right: 24, width: 360, height: 480,
-          background: 'var(--bg, #fff)', border: '1px solid var(--border, #e5e7eb)',
+          position: 'fixed', bottom: 86,
+          right: chatRight, left: chatLeft,
+          width: chatWidth, height: 480,
+          background: 'var(--bg, #fff)',
+          border: '1px solid var(--border, #e5e7eb)',
           borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
           display: 'flex', flexDirection: 'column', zIndex: 9999, overflow: 'hidden',
         }}>
           <div style={{
             padding: '12px 16px', background: 'var(--accent, #6366f1)',
             color: '#fff', fontWeight: 600, fontSize: 14,
-            display: 'flex', alignItems: 'center', gap: 8,
+            display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
           }}>
             <span style={{ fontSize: 18 }}>✦</span>
             Asistente IA — CRM Tegos
           </div>
+
           <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {messages.map((msg, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
@@ -91,7 +121,8 @@ export default function AIChatWidget() {
             )}
             <div ref={bottomRef} />
           </div>
-          <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border, #e5e7eb)', display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+
+          <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border, #e5e7eb)', display: 'flex', gap: 6, alignItems: 'flex-end', flexShrink: 0 }}>
             <textarea
               value={input} onChange={e => setInput(e.target.value)} onKeyDown={handleKey}
               placeholder="Escribe tu pregunta..." rows={1}
@@ -101,17 +132,26 @@ export default function AIChatWidget() {
                 background: 'var(--bg, #fff)', color: 'var(--text, #111)', outline: 'none', lineHeight: 1.4,
               }}
             />
+            <button onClick={toggleMic} title={listening ? 'Detener' : 'Micrófono'}
+              style={{
+                background: listening ? '#ef4444' : 'var(--bg2, #f3f4f6)',
+                color: listening ? '#fff' : 'var(--text, #555)',
+                border: '1px solid var(--border, #e5e7eb)',
+                borderRadius: 10, padding: '8px 10px', cursor: 'pointer', fontSize: 15, lineHeight: 1, flexShrink: 0,
+              }}
+            >🎤</button>
             <button onClick={handleSend} disabled={loading || !input.trim()}
               style={{
                 background: 'var(--accent, #6366f1)', color: '#fff', border: 'none',
-                borderRadius: 10, padding: '8px 14px',
+                borderRadius: 10, padding: '8px 12px',
                 cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
-                opacity: loading || !input.trim() ? 0.5 : 1, fontSize: 16, lineHeight: 1,
+                opacity: loading || !input.trim() ? 0.5 : 1, fontSize: 15, lineHeight: 1, flexShrink: 0,
               }}
             >➤</button>
           </div>
         </div>
       )}
+      <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}`}</style>
     </>
   )
 }
