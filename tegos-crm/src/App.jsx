@@ -14,6 +14,7 @@ import AdministradoresFinca from './pages/AdministradoresFinca.jsx'
 import Seguros from './pages/Seguros.jsx'
 import Usuarios from './pages/Usuarios.jsx'
 import CorreosSinAsignar from './pages/CorreosSinAsignar.jsx'
+import AIChatWidget from './components/AIChatWidget'
 
 export default function App({ perfil }) {
   const location = useLocation()
@@ -35,11 +36,11 @@ export default function App({ perfil }) {
     ...(veTodo ? [{ to: '/contactos', icon: 'ti-address-book', label: 'Contactos' }] : []),
     { to: '/acciones', icon: 'ti-activity', label: 'Acciones' },
     ...(veTodo ? [{ to: '/correos', icon: 'ti-mail-exclamation', label: 'Correos sin asignar' }] : []),
-    { section: 'Más' },
+    { section: 'MÃ¡s' },
     ...(veTodo ? [{ to: '/comercializando', icon: 'ti-home-search', label: 'Comercializando' }] : []),
     { to: '/listados', icon: 'ti-clipboard-list', label: 'Listados' },
     ...(esAdmin ? [
-      { to: '/configuracion', icon: 'ti-settings', label: 'Configuración' },
+      { to: '/configuracion', icon: 'ti-settings', label: 'ConfiguraciÃ³n' },
       { to: '/usuarios', icon: 'ti-users-group', label: 'Usuarios' },
     ] : []),
   ]
@@ -56,7 +57,7 @@ export default function App({ perfil }) {
       <aside className={`sidebar ${menuAbierto ? 'sidebar-open' : ''}`}>
         <div className="sidebar-logo">
           <img src="/logo-tegos.svg" alt="Tegos" className="logo-img" />
-          <div className="logo-sub">Gestión de alquileres</div>
+          <div className="logo-sub">GestiÃ³n de alquileres</div>
         </div>
         <nav>
           {NAV.map((item, i) =>
@@ -74,13 +75,13 @@ export default function App({ perfil }) {
             {perfil?.rol && <span className="badge badge-gray" style={{ marginLeft: 6, fontSize: 10 }}>{perfil.rol}</span>}
           </div>
           <button className="btn btn-ghost btn-sm" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={handleLogout}>
-            <i className="ti ti-logout" /> Cerrar sesión
+            <i className="ti ti-logout" /> Cerrar sesiÃ³n
           </button>
         </div>
       </aside>
       <div className="main">
         <div className="topbar">
-          <button className="btn btn-ghost btn-sm nav-burger" onClick={() => setMenuAbierto(v => !v)} aria-label="Abrir menú"><i className="ti ti-menu-2" style={{ fontSize: 20 }} /></button>
+          <button className="btn btn-ghost btn-sm nav-burger" onClick={() => setMenuAbierto(v => !v)} aria-label="Abrir menÃº"><i className="ti ti-menu-2" style={{ fontSize: 20 }} /></button>
           <img src="/logo-tegos.svg" alt="Tegos" className="topbar-logo" />
           <h1>{pageTitle}</h1>
         </div>
@@ -101,6 +102,7 @@ export default function App({ perfil }) {
             {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
+          <AIChatWidget />
         </div>
       </div>
     </div>
