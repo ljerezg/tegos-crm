@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCtrlG } from '../lib/useCtrlG'
 import { supabase } from '../lib/supabase'
+import { getAlcance, filtrarPor } from '../lib/alcance'
 import { useSortable } from '../components/SortableTable.jsx'
 import Correos from '../components/Correos.jsx'
 
@@ -414,13 +415,8 @@ export function Acciones({ perfil }) {
 
     // Si es propietario, obtener sus inmueble_ids para filtrar
     let inmuebleIds = null
-    if (perfil?.rol === 'propietario' && perfil?.propietario_id) {
-      const [{ data: inmsDelProp }, { data: inmsCo }] = await Promise.all([
-        supabase.from('inmuebles').select('id').eq('propietario_id', perfil.propietario_id),
-        supabase.from('inmueble_propietarios').select('inmueble_id').eq('propietario_id', perfil.propietario_id),
-      ])
-      inmuebleIds = [...new Set([...(inmsDelProp || []).map(i => i.id), ...(inmsCo || []).map(i => i.inmueble_id)])]
-    }
+    const alcance = await getAlcance(perfil)
+    inmuebleIds = alcance.inmuebleIds
 
     const buildInmuebleQuery = () => {
       let q = supabase.from('accion_inmueble').select('*, responsable(nombre_responsable), inmuebles(id, codigo, calle), tipo_contacto(tipo_contacto)').order('fecha', { ascending: false })
@@ -442,7 +438,7 @@ export function Acciones({ perfil }) {
 
     const buildPropietarioQuery = () => {
       let q = supabase.from('accion_propietario').select('*, responsable(nombre_responsable), propietarios(id, nombre, apellidos), tipo_contacto(tipo_contacto)').order('fecha', { ascending: false })
-      if (perfil?.rol === 'propietario' && perfil?.propietario_id) q = q.eq('propietario_id', perfil.propietario_id)
+      q = filtrarPor(q, 'propietario_id', alcance.propietarioIds)
       return q
     }
 

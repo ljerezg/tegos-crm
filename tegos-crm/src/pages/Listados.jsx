@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { getAlcance, filtrarPor } from '../lib/alcance'
 
 function norm(s) {
   return (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -241,13 +242,8 @@ export default function Listados({ perfil }) {
 
     // Si es propietario, obtener sus inmueble_ids (principal + adicionales)
     let inmuebleIds = null
-    if (perfil?.rol === 'propietario' && perfil?.propietario_id) {
-      const [{ data: inmsDelProp }, { data: inmsCo }] = await Promise.all([
-        supabase.from('inmuebles').select('id').eq('propietario_id', perfil.propietario_id),
-        supabase.from('inmueble_propietarios').select('inmueble_id').eq('propietario_id', perfil.propietario_id),
-      ])
-      inmuebleIds = [...new Set([...(inmsDelProp || []).map(i => i.id), ...(inmsCo || []).map(i => i.inmueble_id)])]
-    }
+    const alcance = await getAlcance(perfil)
+    inmuebleIds = alcance.inmuebleIds
 
     if (t === 'contratos') {
       let q = supabase.from('inquilinos')
@@ -285,9 +281,7 @@ export default function Listados({ perfil }) {
       let q = supabase.from('propietarios')
         .select('id, nombre, apellidos, dni_cif, telefono, telefono_2, movil, email, email_2, calle, numero, piso, municipio, provincia, cod_postal, fecha_baja, nombre_conyuge, apellidos_conyuge, dni_conyuge, movil_conyuge, email_conyuge, telefono_2_conyuge, email_2_conyuge, otra_persona_contacto, relacion_otra_persona, movil_otra_persona, email_otra_persona, observaciones, tipo_persona(tipo), responsable(nombre_responsable)')
         .order('nombre')
-      if (perfil?.rol === 'propietario' && perfil?.propietario_id) {
-        q = q.eq('id', perfil.propietario_id)
-      }
+      q = filtrarPor(q, 'id', alcance.propietarioIds)
       const { data: d } = await q
       // Fetch inmuebles por propietario (principal + adicionales)
       const [{ data: inms }, { data: coInms }] = await Promise.all([

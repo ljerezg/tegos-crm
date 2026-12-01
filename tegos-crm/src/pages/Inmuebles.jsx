@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useCtrlG } from '../lib/useCtrlG'
 import { supabase } from '../lib/supabase'
+import { getAlcance, filtrarPor } from '../lib/alcance'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Documentos from '../components/Documentos.jsx'
 import SearchSelect from '../components/SearchSelect.jsx'
@@ -53,13 +54,8 @@ export default function Inmuebles({ perfil }) {
   async function load() {
     setLoading(true)
     let inmuebleIds = null
-    if (perfil?.rol === 'propietario' && perfil?.propietario_id) {
-      const [{ data: dir }, { data: co }] = await Promise.all([
-        supabase.from('inmuebles').select('id').eq('propietario_id', perfil.propietario_id),
-        supabase.from('inmueble_propietarios').select('inmueble_id').eq('propietario_id', perfil.propietario_id),
-      ])
-      inmuebleIds = [...new Set([...(dir || []).map(i => i.id), ...(co || []).map(i => i.inmueble_id)])]
-    }
+    const alcance = await getAlcance(perfil)
+    inmuebleIds = alcance.inmuebleIds
     const [{ data: inmuebles }, { data: props }, { data: segs }, { data: adms }, { data: tipsinm }, { data: tc }, { data: resps }, { data: cen }, { data: cag }] = await Promise.all([
       (() => {
         let q = supabase.from('inmuebles').select('*, propietarios!inmuebles_propietario_id_fkey(nombre, apellidos), inmueble_propietarios(propietario_id, propietarios(id, nombre, apellidos)), seguro(compania), administrador_finca(nombre), tipo_inmueble(tipo), inquilinos(id, nombre, apellidos, fecha_fin_contrato)').order('codigo')

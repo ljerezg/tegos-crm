@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCtrlG } from '../lib/useCtrlG'
 import { supabase } from '../lib/supabase'
+import { getAlcance, filtrarPor } from '../lib/alcance'
 import Documentos from '../components/Documentos.jsx'
 import Correos from '../components/Correos.jsx'
 import { useSortable } from '../components/SortableTable.jsx'
@@ -60,10 +61,11 @@ export default function Propietarios({ perfil }) {
 
   async function load() {
     setLoading(true)
+    const alcance = await getAlcance(perfil)
     const [{ data: props }, { data: tipos }, { data: resps }, { data: tc }] = await Promise.all([
       (() => {
         let q = supabase.from('propietarios').select('*, tipo_persona(tipo), responsable(nombre_responsable)').order('nombre')
-        if (perfil?.rol === 'propietario' && perfil?.propietario_id) q = q.eq('id', perfil.propietario_id)
+        q = filtrarPor(q, 'id', alcance.propietarioIds)
         return q
       })(),
       supabase.from('tipo_persona').select('*'),
