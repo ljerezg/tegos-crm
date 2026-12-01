@@ -23,7 +23,8 @@ export default function AIChatWidget() {
     setInput('')
     setLoading(true)
     try {
-      const { data, error } = await supabase.functions.invoke('ai-chat', { body: { question } })
+      const history = messages.slice(1).slice(-10)
+      const { data, error } = await supabase.functions.invoke('ai-chat', { body: { question, history } })
       if (error) throw error
       setMessages(m => [...m, { role: 'assistant', text: data?.answer || 'Sin respuesta.' }])
     } catch (err) {
