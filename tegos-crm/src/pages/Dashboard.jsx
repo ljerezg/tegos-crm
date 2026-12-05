@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { getAlcance, filtrarPor } from '../lib/alcance'
 import { useNavigate } from 'react-router-dom'
 
 export default function Dashboard({ perfil }) {
@@ -23,29 +22,51 @@ export default function Dashboard({ perfil }) {
       const safe = q.replace(/[,()%*]/g, ' ').trim()
       if (safe.length < 2) { setGres(null); setGloading(false); return }
       const words = safe.split(/\s+/).filter(Boolean)
-      // Cada palabra debe aparecer en alguno de los campos (AND entre palabras, OR entre campos).
-      // Así "Luis Jerez" casa con nombre="Luis" y apellidos="Jerez".
+
+      // Para cada palabra, construimos un bloque OR entre todos los campos.
+      // Luego combinamos esos bloques con AND usando la sintaxis anidada de PostgREST:
+      // .or('and(campo1.ilike.%w1%,campo2.ilike.%w2%,...)')
+      // La estrategia correcta: si hay una sola palabra, un .or() directo.
+      // Si hay varias palabras, usamos .or() con grupos AND anidados para cada combinación posible
+      // entre campos y palabras.
+      //
+      // Enfoque más simple y correcto para PostgREST:
+      // Generamos un único string para .or() que combina las palabras con AND entre sí.
+      // Para ello, cada palabra genera un OR entre campos, y todos los OR se combinan con AND
+      // mediante la sintaxis: and(or(c1.ilike.%w1%,c2.ilike.%w1%,...),or(c1.ilike.%w2%,...))
       const aplicar = (query, cols) => {
-        words.forEach(w => { const l = `%${w}%`; query = query.or(cols.map(c => `${c}.ilike.${l}`).join(',')) })
+        if (words.length === 1) {
+          // Una sola palabra: OR directo entre todos los campos
+          const l = `%${words[0]}%`
+          query = query.or(cols.map(c => `${c}.ilike.${l}`).join(','))
+        } else {
+          // Varias palabras: cada palabra debe aparecer en ALGÚN campo (AND entre palabras)
+          // Sintaxis PostgREST: and(or(c1.ilike.%w1%,...),or(c1.ilike.%w2%,...))
+          const andParts = words.map(w => {
+            const l = `%${w}%`
+            return `or(${cols.map(c => `${c}.ilike.${l}`).join(',')})`
+          })
+          query = query.or(`and(${andParts.join(',')})`)
+        }
         return query.limit(8)
       }
-      const alc = await getAlcance(perfil)
+
       const tasks = [
-        aplicar(filtrarPor(supabase.from('inmuebles').select('id, codigo, calle, poblacion'), 'id', alc.inmuebleIds), [
+        aplicar(supabase.from('inmuebles').select('id, codigo, calle, poblacion'), [
           'codigo', 'calle', 'poblacion', 'provincia', 'codigo_postal', 'observaciones',
           'registro', 'num_finca_registral_vivienda', 'cru', 'num_catastro_vivienda',
           'cia_electrica', 'num_contrato_electricidad', 'cups_electricidad', 'titular_contrato_electricidad',
           'cia_gas', 'num_contrato_gas', 'cups_gas', 'titular_contrato_gas',
           'cia_agua', 'num_contrato_agua', 'titular_contrato_agua',
         ]),
-        aplicar(filtrarPor(supabase.from('inquilinos').select('id, nombre, apellidos, movil, email, inmuebles(codigo)'), 'inmueble_id', alc.inmuebleIds), [
+        aplicar(supabase.from('inquilinos').select('id, nombre, apellidos, movil, email, inmuebles(codigo)'), [
           'nombre', 'apellidos', 'dni_cif', 'telefono', 'movil', 'telefono_2', 'email', 'email_2', 'observaciones',
           'nombre_conyuge', 'apellidos_conyuge', 'movil_conyuge', 'email_conyuge', 'telefono_2_conyuge', 'email_2_conyuge',
           'otra_persona_contacto', 'movil_otra_persona', 'email_otra_persona', 'relacion_otra_persona',
           'nombre_inq2', 'apellidos_inq2', 'dni_inq2', 'relacion_inq2', 'telefono_inq2', 'telefono_2_inq2', 'movil_inq2', 'email_inq2', 'email_2_inq2',
           'nombre_inq3', 'apellidos_inq3', 'dni_inq3', 'relacion_inq3', 'telefono_inq3', 'telefono_2_inq3', 'movil_inq3', 'email_inq3', 'email_2_inq3',
         ]),
-        aplicar(filtrarPor(supabase.from('propietarios').select('id, nombre, apellidos, movil, email'), 'id', alc.propietarioIds), [
+        aplicar(supabase.from('propietarios').select('id, nombre, apellidos, movil, email'), [
           'nombre', 'apellidos', 'dni_cif', 'telefono', 'movil', 'telefono_2', 'email', 'email_2',
           'calle', 'numero', 'piso', 'municipio', 'provincia', 'cod_postal', 'observaciones', 'prop_final',
           'nombre_conyuge', 'apellidos_conyuge', 'dni_conyuge', 'movil_conyuge', 'email_conyuge', 'telefono_2_conyuge', 'email_2_conyuge',
@@ -72,7 +93,7 @@ export default function Dashboard({ perfil }) {
       setGloading(false)
     }, 250)
     return () => clearTimeout(t)
-  }, [gq, veTodo, perfil])
+  }, [gq, veTodo])
 
   const irA = path => { setGq(''); setGres(null); navigate(path) }
   const nom = r => `${r.nombre || ''} ${r.apellidos || ''}`.trim() || '—'
@@ -83,16 +104,21 @@ export default function Dashboard({ perfil }) {
   async function load() {
     // Si es propietario, limitar todo a SUS inmuebles (propios + en copropiedad)
     let inmuebleIds = null
-    const alcance = await getAlcance(perfil)
-    inmuebleIds = alcance.inmuebleIds
-    if (inmuebleIds && inmuebleIds.length === 0) inmuebleIds = [-1]
+    if (perfil?.rol === "propietario" && perfil?.propietario_id) {
+      const [{ data: dir }, { data: co }] = await Promise.all([
+        supabase.from("inmuebles").select("id").eq("propietario_id", perfil.propietario_id),
+        supabase.from("inmueble_propietarios").select("inmueble_id").eq("propietario_id", perfil.propietario_id),
+      ])
+      inmuebleIds = [...new Set([...(dir || []).map(i => i.id), ...(co || []).map(i => i.inmueble_id)])]
+      if (inmuebleIds.length === 0) inmuebleIds = [-1]
+    }
 
     let qCntInm = supabase.from("inmuebles").select("*", { count: "exact", head: true })
     if (inmuebleIds) qCntInm = qCntInm.in("id", inmuebleIds)
     let qCntInq = supabase.from("inquilinos").select("*", { count: "exact", head: true })
     if (inmuebleIds) qCntInq = qCntInq.in("inmueble_id", inmuebleIds)
     let qCntProp = supabase.from("propietarios").select("*", { count: "exact", head: true })
-    qCntProp = filtrarPor(qCntProp, "id", alcance.propietarioIds)
+    if (inmuebleIds) qCntProp = qCntProp.eq("id", perfil.propietario_id)
 
     let qAccInm = supabase.from("accion_inmueble").select("id, proxima_fecha, proxima_accion, indicaciones, completada, responsable(nombre_responsable), inmuebles(codigo)").eq("completada", false).not("proxima_fecha", "is", null)
     if (inmuebleIds) qAccInm = qAccInm.in("inmueble_id", inmuebleIds)
